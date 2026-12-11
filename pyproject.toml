@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "family-history-mcp"
+version = "0.1.0"
+description = "Local MCP server for exploring a family tree from a GEDCOM 5.5.1 or 7 file"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "mcp>=2.3,<3",
+    "gedcom7>=1.4,<2",
+    "ged4py>=0.5.5,<0.6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+family-history-mcp = "family_history_mcp.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/family_history_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

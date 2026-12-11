@@ -1,0 +1,19 @@
+# Copy to ~/.config/family-history-mcp/config.toml (or pass --config PATH).
+
+[gedcom]
+# Absolute path, or relative to this config file.
+path = "~/Documents/family/tree.ged"
+
+[privacy]
+# "mask": possibly-living people appear as "Living person (details hidden)" in relationships.
+# "exclude": they are removed entirely, as if not in the file.
+living_mode = "mask"
+# A person with no death date who may have been born within this many years is treated as living.
+living_years = 110
+# reference_year = 2026   # optional: fix "today" for reproducible results
+
+[quality]
+max_lifespan = 120     # flag ages at death above this
+min_parent_age = 12    # flag parents younger than this at a child's birth
+max_mother_age = 55
+max_father_age = 90
