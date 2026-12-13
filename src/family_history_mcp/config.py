@@ -36,13 +36,26 @@ class Config:
     max_mother_age: int = 55
     max_father_age: int = 90
     max_results: int = 200
+    home_person: str | None = None  # e.g. "@I1@": the person the tree centers on
+    default_scope: str = "direct"   # direct | blood | all
 
     @property
     def current_year(self) -> int:
         return self.reference_year or _dt.date.today().year
 
 
-def load_config(config_path: str | None = None, gedcom_override: str | None = None) -> Config:
+def normalize_id(pid: str | None) -> str | None:
+    if not pid:
+        return None
+    pid = str(pid).strip()
+    return pid if pid.startswith("@") else f"@{pid}@"
+
+
+SCOPES = ("direct", "blood", "all")
+
+
+def load_config(config_path: str | None = None, gedcom_override: str | None = None,
+                home_override: str | None = None) -> Config:
     path_str = config_path or os.environ.get("FAMILY_HISTORY_CONFIG")
     path = Path(path_str).expanduser() if path_str else DEFAULT_CONFIG_PATH
     data: dict = {}
@@ -62,6 +75,7 @@ def load_config(config_path: str | None = None, gedcom_override: str | None = No
     if not gpath.is_absolute() and path.exists() and not (gedcom_override or os.environ.get("FAMILY_HISTORY_GEDCOM")):
         gpath = (path.parent / gpath).resolve()
 
+    tree = data.get("tree", {})
     privacy = data.get("privacy", {})
     quality = data.get("quality", {})
     cfg = Config(
@@ -73,7 +87,11 @@ def load_config(config_path: str | None = None, gedcom_override: str | None = No
         min_parent_age=int(quality.get("min_parent_age", 12)),
         max_mother_age=int(quality.get("max_mother_age", 55)),
         max_father_age=int(quality.get("max_father_age", 90)),
+        home_person=normalize_id(home_override or os.environ.get("FAMILY_HISTORY_HOME") or tree.get("home_person")),
+        default_scope=tree.get("default_scope", "direct"),
     )
+    if cfg.default_scope not in SCOPES:
+        raise ConfigError(f"tree.default_scope must be one of {', '.join(SCOPES)}")
     if cfg.living_mode not in ("mask", "exclude"):
         raise ConfigError("privacy.living_mode must be 'mask' or 'exclude'")
     return cfg

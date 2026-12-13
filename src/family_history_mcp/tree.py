@@ -15,6 +15,7 @@ from typing import Any
 from .config import Config
 from .dates import GedDate, parse_date
 from .loader import LoadResult, Node
+from .relations import Kinship, Links
 
 INDI_EVENT_TAGS = {
     "BIRT": "Birth", "CHR": "Christening", "BAPM": "Baptism", "DEAT": "Death", "BURI": "Burial",
@@ -178,6 +179,8 @@ class Tree:
         self.excluded_living_count = 0
         self._build()
         self._compute_living()
+        # Snapshot links before privacy filtering so relationships stay correct.
+        self.kinship = Kinship(Links.from_tree(self), config.home_person)
         if config.living_mode == "exclude":
             self._exclude_living()
 

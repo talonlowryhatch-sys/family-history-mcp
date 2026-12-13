@@ -4,6 +4,13 @@
 # Absolute path, or relative to this config file.
 path = "~/Documents/family/tree.ged"
 
+[tree]
+# The person the tree centers on, usually you. Find the id in the .ged file (e.g. "0 @I123@ INDI").
+# home_person = "@I123@"
+# Default for on_this_day, people_by_place and data_quality_report:
+#   "direct" = home person and direct ancestors, "blood" = all blood relatives, "all" = everyone.
+default_scope = "direct"
+
 [privacy]
 # "mask": possibly-living people appear as "Living person (details hidden)" in relationships.
 # "exclude": they are removed entirely, as if not in the file.
