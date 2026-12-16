@@ -23,6 +23,7 @@ Rules for using these tools:
 - Person ids look like @I12@; get them from find_person first. Tools that take person_id default to the home person.
 - Whole-tree tools default to scope='direct' (the home person's direct ancestors). Widen with scope='blood' or 'all'
   only when the user asks about relatives beyond the direct line.
+- An ordinance with no record in the file is "not recorded", never "not done": say so when reporting gaps.
 - Many results are capped; check the '*_omitted' counts and say so when results were cut.
 """
 
@@ -74,7 +75,7 @@ def build_server(config: Config | None = None, config_path: str | None = None,
 
     @tool
     def get_person(person_id: OptionalPerson = None) -> dict[str, Any]:
-        """Facts, events, places, parents, spouses, children, notes, sources, data-quality flags and relationship to the home person."""
+        """Facts, events, temple ordinances, FamilySearch ID, places, parents, spouses, children, notes, sources, data-quality flags and relationship to the home person."""
         return service().get_person(person_id)
 
     @tool
@@ -147,6 +148,21 @@ def build_server(config: Config | None = None, config_path: str | None = None,
     ) -> dict[str, Any]:
         """Missing dates, impossible or implausible ages, conflicting facts, nonstandard dates, duplicate names and broken links, closest relatives first. Defaults to direct ancestors."""
         return service().data_quality_report(scope, limit_per_section)
+
+    @tool
+    def temple_ordinances(
+        scope: ScopeArg = None,
+        ordinance: Annotated[str | None, Field(
+            description="One of baptism, confirmation, initiatory, endowment, sealing_to_parents, sealing_to_spouse. "
+                        "With it (or with temple) the people who match are listed.")] = None,
+        temple: Annotated[str | None, Field(
+            description="Temple code as written in the file (e.g. SLAKE) or part of a temple name (e.g. 'Logan').")] = None,
+        missing: Annotated[bool, Field(
+            description="List people with NO record of the given ordinance in this file, instead of those with one.")] = False,
+        limit: Annotated[int, Field(description="Maximum people listed.", ge=1, le=200)] = 100,
+    ) -> dict[str, Any]:
+        """Latter-day Saint temple ordinances (baptism, confirmation, initiatory, endowment, sealings): counts per ordinance and temple, and people who have, or have no record of, an ordinance. Defaults to direct ancestors."""
+        return service().temple_ordinances(scope, ordinance, temple, missing, limit)
 
     return mcp
 

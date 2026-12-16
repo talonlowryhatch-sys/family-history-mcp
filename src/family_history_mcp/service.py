@@ -11,7 +11,9 @@ from .config import SCOPES, Config, normalize_id
 from .dates import GREG_MONTHS, GedDate
 from .loader import load_gedcom
 from .quality import birth_date, death_date, duplicate_name_groups, person_issues
-from .tree import SENSITIVE_TAGS, Event, Person, Tree, normalize_text
+from .temples import TEMPLE_NAMES
+from .tree import (FAM_ORDINANCE_TAGS, ORDINANCE_KEYS, ORDINANCE_TAGS, SENSITIVE_TAGS, Event,
+                   Ordinance, Person, Tree, normalize_text)
 
 MAX_GENERATIONS = 40
 DEFAULT_LIST_LIMIT = 500
@@ -37,6 +39,16 @@ def _sort_key(e: Event) -> tuple:
     y = lo if lo is not None else hi
     s = e.date.start
     return (y is None, y or 0, (s.month or 0) if s else 0, (s.day or 0) if s else 0)
+
+
+def _ord_key(o: Ordinance) -> tuple:
+    lo, hi = o.date.year_bounds(widen_approx=False)
+    y = lo if lo is not None else hi
+    s = o.date.start
+    return (ORDINANCE_KEYS.index(o.key), y is None, y or 0, (s.month or 0) if s else 0, (s.day or 0) if s else 0)
+
+
+ORDINANCE_LABELS = {k: lbl for k, lbl in list(ORDINANCE_TAGS.values()) + list(FAM_ORDINANCE_TAGS.values())}
 
 
 def _cap(items: list, limit: int) -> tuple[list, int]:
@@ -245,13 +257,17 @@ class FamilyHistory:
                 entry["events"] = "hidden: a partner may be living"
             else:
                 entry["events"] = self._events(fam.events)
+                if fam.ordinances:
+                    entry["ordinances"] = [o.as_dict() for o in sorted(fam.ordinances, key=_ord_key)]
             families.append(entry)
         return {
             "id": p.id,
             "relationship_to_home": rel,
             "names": [{"full": n.display, "given": n.given, "surname": n.surname, "type": n.type, "raw": n.raw} for n in p.names],
             "sex": p.sexes[0] if len(p.sexes) == 1 else (p.sexes or None),
+            "familysearch_id": p.familysearch_id,
             "events": self._events(p.events),
+            "ordinances": [o.as_dict() for o in sorted(p.ordinances, key=_ord_key)],
             "parents": parents,
             "spouses_and_children": families,
             "notes": p.notes,
@@ -684,6 +700,120 @@ class FamilyHistory:
         ]
         report.update(self._meta())
         return report
+
+
+    def _ordinances_of(self, p: Person) -> tuple[list[Ordinance], bool]:
+        """A person's own ordinances plus their visible couple sealings, and whether they have a partner family."""
+        t = self.tree
+        out = list(p.ordinances)
+        fams = t.families_as_partner(p.id)
+        for f in fams:
+            if f.id not in t.families_with_living_partner:
+                out.extend(f.ordinances)
+        return out, bool(fams)
+
+    def temple_ordinances(self, scope: str | None = None, ordinance: str | None = None, temple: str | None = None,
+                          missing: bool = False, limit: int = 100) -> dict[str, Any]:
+        t, k = self.tree, self.tree.kinship
+        sc, notes = self._scope(scope)
+        limit = max(1, min(limit, self.config.max_results))
+        key = ordinance.strip().lower().replace(" ", "_") if ordinance else None
+        if key is not None and key not in ORDINANCE_KEYS:
+            raise ValueError(f"ordinance must be one of {', '.join(ORDINANCE_KEYS)}")
+        if missing and key is None:
+            raise ValueError("missing=True needs an ordinance, e.g. ordinance='endowment'")
+        if missing and temple:
+            raise ValueError("temple cannot be combined with missing=True")
+        tq = temple.strip() if temple else None
+        tq_norm = normalize_text(tq) if tq else None
+
+        def temple_match(o: Ordinance) -> bool:
+            if tq is None:
+                return True
+            if not o.temple_code:
+                return False
+            if o.temple_code.upper() == tq.upper():
+                return True
+            return bool(tq_norm) and o.temple_name is not None and tq_norm in normalize_text(o.temple_name)
+
+        stats = {kk: {"label": ORDINANCE_LABELS[kk], "recorded": 0, "not_recorded": 0,
+                      "earliest_year": None, "latest_year": None} for kk in ORDINANCE_KEYS}
+        stats["sealing_to_spouse"]["no_spouse_family_in_file"] = 0
+        temples: dict[str, int] = {}
+        statuses: dict[str, int] = {}
+        no_temple = 0
+        people_in_scope = 0
+        matches: list[dict[str, Any]] = []
+        for p in t.persons.values():
+            if p.possibly_living or not k.in_scope(p.id, sc):
+                continue
+            people_in_scope += 1
+            ords, has_fam = self._ordinances_of(p)
+            have = {o.key for o in ords}
+            for kk, st in stats.items():
+                if kk == "sealing_to_spouse" and not has_fam:
+                    st["no_spouse_family_in_file"] += 1
+                elif kk in have:
+                    st["recorded"] += 1
+                else:
+                    st["not_recorded"] += 1
+            for o in ords:
+                if o.temple_code:
+                    code = o.temple_code.upper()
+                    temples[code] = temples.get(code, 0) + 1
+                else:
+                    no_temple += 1
+                if o.status:
+                    statuses[o.status] = statuses.get(o.status, 0) + 1
+                lo, hi = o.date.year_bounds(widen_approx=False)
+                st = stats[o.key]
+                if lo is not None:
+                    st["earliest_year"] = lo if st["earliest_year"] is None else min(st["earliest_year"], lo)
+                if hi is not None:
+                    st["latest_year"] = hi if st["latest_year"] is None else max(st["latest_year"], hi)
+            if key is None and tq is None:
+                continue
+            if missing:
+                if key in have or (key == "sealing_to_spouse" and not has_fam):
+                    continue
+                matches.append({"person": self.ref(p.id),
+                                "ordinances_recorded": sorted(have, key=ORDINANCE_KEYS.index)})
+            else:
+                hit = [o for o in ords if (key is None or o.key == key) and temple_match(o)]
+                if hit:
+                    matches.append({"person": self.ref(p.id),
+                                    "ordinances": [o.as_dict() for o in sorted(hit, key=_ord_key)]})
+        by_temple = sorted(({"temple_code": c, "temple_name": TEMPLE_NAMES.get(c), "ordinances": n}
+                            for c, n in temples.items()), key=lambda r: (-r["ordinances"], r["temple_code"]))
+        shown_t, om_t = _cap(by_temple, 50)
+        res: dict[str, Any] = {
+            "query": {"ordinance": key, "temple": tq, "missing": missing},
+            **self._scope_info(sc, notes),
+            "people_in_scope": people_in_scope,
+            "by_ordinance": stats,
+            "by_temple": shown_t,
+            "by_temple_omitted": om_t,
+            "ordinances_without_temple": no_temple,
+            "unnamed_temple_codes": sum(1 for r in by_temple if r["temple_name"] is None),
+        }
+        if statuses:
+            res["by_status"] = statuses
+        if key is not None or tq is not None:
+            matches.sort(key=lambda m: (self._close(m["person"]["id"]), m["person"]["name"]))
+            res["count"] = len(matches)
+            res["people"], res["omitted"] = _cap(matches, limit)
+        res["notes"] = [
+            "'not_recorded' means this file has no record of that ordinance. It does not show the ordinance "
+            "was never done: exports can leave data behind. Check FamilySearch before acting on it.",
+            "Couple sealings (sealing_to_spouse) are counted for each partner. People with no spouse family in "
+            "the file are counted separately, not as missing.",
+            "Temple names come from a bundled code list (from the Gramps project). Codes not in that list are "
+            "shown as written with temple_name null; the name is never guessed.",
+            "Ordinances of people who may be living, and couple sealings where either partner may be living, "
+            "are not shown or counted.",
+        ]
+        res.update(self._meta())
+        return res
 
 
 def _parse_month(month: int | str) -> int:

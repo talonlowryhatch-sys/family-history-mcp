@@ -9,7 +9,7 @@ from family_history_mcp.server import build_server
 
 from conftest import REFERENCE_YEAR, SAMPLES
 
-TOOLS = {"find_person", "get_person", "get_ancestors", "get_descendants", "on_this_day",
+TOOLS = {"temple_ordinances", "find_person", "get_person", "get_ancestors", "get_descendants", "on_this_day",
          "people_by_place", "migration_timeline", "data_quality_report", "relationship", "ancestor_origins"}
 
 

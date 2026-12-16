@@ -9,7 +9,7 @@ Tools marked * default to the **home person** when no `person_id` is given. Tool
 | Tool | What it returns |
 |---|---|
 | `find_person(name, birth_year_from?, birth_year_to?, scope="all")` | Matching people and their ids, direct ancestors first, then other relatives, then everyone else. People with no usable birth date are listed separately. |
-| `get_person(person_id?)` * | Names, sex, dated events with places, notes, sources, parents, spouses, children, data-quality flags, and relationship to the home person. |
+| `get_person(person_id?)` * | Names, sex, FamilySearch ID, dated events with places, temple ordinances, notes, sources, parents, spouses, children, data-quality flags, and relationship to the home person. |
 | `relationship(person_id, other_person_id?)` | How two people are related ("2nd cousin once removed", "grandaunt"), with their closest common ancestors. With one id: how that person is related to the home person. |
 | `get_ancestors(person_id?, generations, limit)` * | Ancestors by generation with relationship labels. Reports people reached through more than one line (pedigree collapse). |
 | `get_descendants(person_id?, generations, limit)` * | Descendants by generation. |
@@ -17,6 +17,7 @@ Tools marked * default to the **home person** when no `person_id` is given. Tool
 | `people_by_place(place, scope?)` (scope) | People with any event at a place whose text matches (ignores case and accents). |
 | `migration_timeline(person_id?, generations)` * | Dated places for the person and their ancestors in order, moves between them, and parent-to-child birthplace changes. Undated events are listed separately. |
 | `ancestor_origins(person_id?, generations?)` * | Where direct ancestors were born: counts by country and region, per generation, with earliest and latest birth years, plus map points from coordinates stored in the file. |
+| `temple_ordinances(scope?, ordinance?, temple?, missing?)` (scope) | Latter-day Saint ordinances: how many people have each ordinance recorded, counts by temple, and the people who have one (filter by ordinance or temple) or have no record of one (`missing=true`), closest relatives first. |
 | `data_quality_report(scope?)` (scope) | Missing data, impossible or implausible dates and ages, conflicting facts, nonstandard dates, duplicate names, broken links, parser warnings, closest relatives first. |
 
 Every list is capped and reports how many results were left out (`*_omitted`), so a large tree never floods a reply.
@@ -33,6 +34,26 @@ Relationships are computed only from the parent and child links in the file, and
 
 `ancestor_origins` returns `map_points` only for places that already carry coordinates in the GEDCOM file (`PLAC` > `MAP` > `LATI`/`LONG`). I have not verified whether RootsMagic's GEDCOM export includes them; the `places_without_coordinates_total` count will tell you. The server never sends place names to a geocoding service. Adding one would mean sending your ancestors' places to an outside company, so it is left out on purpose.
 
+## Temple ordinances
+
+The server reads these ordinance records, which RootsMagic writes when it imports from FamilySearch:
+
+| Key | GEDCOM tag | Where it sits |
+|---|---|---|
+| `baptism` | `BAPL` | person |
+| `confirmation` | `CONL` | person |
+| `initiatory` | `WAC` (RootsMagic exports) or `INIL` (GEDCOM 7) | person |
+| `endowment` | `ENDL` | person |
+| `sealing_to_parents` | `SLGC` | person, with the parents' family when recorded |
+| `sealing_to_spouse` | `SLGS` | couple's family |
+
+Each one returns its date (raw and parsed), temple code, temple name, and any place, status (`STAT`), notes and sources in the file. Ordinances are kept apart from life events, so they never show up in `on_this_day`, place searches, timelines or the date checks.
+
+- **Temple names** come from a code list copied from the Gramps project (`data/lds.xml`, GPL-2.0-or-later), bundled as `src/family_history_mcp/temples.py`. A code not in that list is shown as written with `temple_name: null`. The name is never guessed. That list does not cover every code in a large FamilySearch import, and newer temples are the ones most likely to be missing.
+- **"Not recorded" is not "not done".** `missing=true` lists people with no record of that ordinance in this file. The export may have left it out, so check FamilySearch before you request temple work.
+- **Privacy:** ordinances and the FamilySearch ID are hidden for possibly-living people, and a couple sealing is hidden if either partner may be living.
+- **Living rule:** a dated ordinance shows the person was born before that date, so it counts as evidence like any other dated record. An ordinance is never taken as proof of death.
+
 ## Guarantees
 
 **Only facts from the file.** Every date and place is returned as written (`raw`), next to its parsed form. Missing values are `null`. The server never fills in an estimated date or place. Dates that do not follow GEDCOM syntax (for example `March 3, 1890`) are returned as-is, marked `"kind": "unparsed"`, and reported by `data_quality_report`. They are never reinterpreted.
@@ -43,7 +64,7 @@ Relationships are computed only from the parent and child links in the file, and
 
 - A person with a death **date** is never treated as living.
 - `1 DEAT Y` with no date does **not** count as a death date, so the person stays hidden if they could have been born within the window. This follows the rule literally and errs toward privacy.
-- If there is no birth date, the person is hidden **unless** another dated record proves they were born before the cutoff: any of their own dated events, a child's birth or christening, or a parent's death. Approximate dates get the same plus or minus 5 years of extra margin.
+- If there is no birth date, the person is hidden **unless** another dated record proves they were born before the cutoff: any of their own dated events or temple ordinances, a child's birth or christening, or a parent's death. Approximate dates get the same plus or minus 5 years of extra margin.
 - People with no dates at all and no dated relatives are therefore hidden. The quality report counts these under `hidden_only_because_no_dates`, so you can add dates if you want them visible.
 - Marriages and other family events are hidden if either partner may be living.
 - `SSN` and `IDNO` values are withheld for everyone.
@@ -167,6 +188,8 @@ If the server is configured but the GEDCOM path is wrong, the tools still load a
 - "Where were my ancestors born? Group them by country and generation."
 - "How is @I4521@ related to me?"
 - "Which of my direct ancestors were born on today's date?"
+- "Which of my direct ancestors have no endowment recorded?"
+- "How many ordinances for my ancestors were done in the Logan temple?"
 
 ## Tests
 
@@ -178,7 +201,7 @@ If the server is configured but the GEDCOM path is wrong, the tools still load a
 .venv/bin/pytest
 ```
 
-`tests/data/` holds the same small **fictional** family written in GEDCOM 5.5.1 and in GEDCOM 7. Every tool test runs on both files and must give identical answers. The fixtures include possibly-living people, a `DEAT Y` with no date, an undated ancestor whose age is proved by his child, a Julian date, a nonstandard date, conflicting birth dates, a parent aged 9, a child born after the mother's death, duplicate names, a dangling link, `CONC`, `@@` escapes, `SNOTE`, `PHRASE` and `@VOID@`. Further tests cover ANSEL, BOM, missing `CHAR`, non-compliant GEDCOM 7 fallback, and an end-to-end run through the MCP protocol.
+`tests/data/` holds the same small **fictional** family written in GEDCOM 5.5.1 and in GEDCOM 7. Every tool test runs on both files and must give identical answers. The fixtures include possibly-living people, a `DEAT Y` with no date, an undated ancestor whose age is proved by his child, a Julian date, a nonstandard date, conflicting birth dates, a parent aged 9, a child born after the mother's death, duplicate names, a dangling link, temple ordinances (including an unknown temple code and ordinances of a living person), a FamilySearch ID, `CONC`, `@@` escapes, `SNOTE`, `PHRASE` and `@VOID@`. Further tests cover ANSEL, BOM, missing `CHAR`, non-compliant GEDCOM 7 fallback, and an end-to-end run through the MCP protocol.
 
 Rough performance in the build container (synthetic data; your hardware and data will differ):
 - 50,000 people, 7 MB: first load 2.5 s (5.5.1) or 5.0 s (7.0, which includes spec validation), name search about 0.15 s.

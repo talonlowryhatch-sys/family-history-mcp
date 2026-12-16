@@ -16,6 +16,7 @@ from .config import Config
 from .dates import GedDate, parse_date
 from .loader import LoadResult, Node
 from .relations import Kinship, Links
+from .temples import TEMPLE_NAMES
 
 INDI_EVENT_TAGS = {
     "BIRT": "Birth", "CHR": "Christening", "BAPM": "Baptism", "DEAT": "Death", "BURI": "Burial",
@@ -33,6 +34,18 @@ FAM_EVENT_TAGS = {
     "MARS": "Marriage settlement", "ENGA": "Engagement", "DIV": "Divorce", "DIVF": "Divorce filed",
     "ANUL": "Annulment", "CENS": "Census", "EVEN": "Event", "RESI": "Residence", "NCHI": "Number of children",
 }
+# Latter-day Saint ordinances. WAC is the older tag RootsMagic and FamilySearch
+# exports use; GEDCOM 7 calls the same ordinance INIL. Both map to one key.
+ORDINANCE_TAGS = {
+    "BAPL": ("baptism", "LDS baptism"),
+    "CONL": ("confirmation", "LDS confirmation"),
+    "WAC": ("initiatory", "LDS initiatory"),
+    "INIL": ("initiatory", "LDS initiatory"),
+    "ENDL": ("endowment", "LDS endowment"),
+    "SLGC": ("sealing_to_parents", "LDS sealing to parents"),
+}
+FAM_ORDINANCE_TAGS = {"SLGS": ("sealing_to_spouse", "LDS sealing to spouse")}
+ORDINANCE_KEYS = ("baptism", "confirmation", "initiatory", "endowment", "sealing_to_parents", "sealing_to_spouse")
 # Identifiers that should not be exposed even for deceased people.
 SENSITIVE_TAGS = {"SSN", "IDNO"}
 BIRTH_LIKE = ("BIRT", "CHR", "BAPM")
@@ -99,6 +112,43 @@ class Event:
 
 
 @dataclass
+class Ordinance:
+    tag: str
+    key: str
+    label: str
+    date: GedDate
+    temple_code: str | None = None
+    place: str | None = None
+    status: str | None = None
+    status_date: str | None = None
+    family_id: str | None = None          # SLGS: the couple's family
+    parent_family_id: str | None = None   # SLGC: the parents' family, when recorded
+    notes: list[str] = field(default_factory=list)
+    sources: list[Source] = field(default_factory=list)
+
+    @property
+    def temple_name(self) -> str | None:
+        return TEMPLE_NAMES.get(self.temple_code.upper()) if self.temple_code else None
+
+    def as_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"ordinance": self.key, "label": self.label, "tag": self.tag,
+                             "date": self.date.as_dict() if self.date.kind != "empty" else None}
+        if self.temple_code:
+            d["temple_code"] = self.temple_code
+            d["temple_name"] = self.temple_name
+            if self.temple_name is None:
+                d["temple_note"] = "code not in the bundled temple list; shown as written"
+        for k in ("place", "status", "status_date", "family_id", "parent_family_id"):
+            if getattr(self, k):
+                d[k] = getattr(self, k)
+        if self.notes:
+            d["notes"] = self.notes
+        if self.sources:
+            d["sources"] = [s.as_dict() for s in self.sources]
+        return d
+
+
+@dataclass
 class Name:
     raw: str
     display: str
@@ -117,6 +167,8 @@ class Person:
     fams: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     sources: list[Source] = field(default_factory=list)
+    ordinances: list[Ordinance] = field(default_factory=list)
+    familysearch_id: str | None = None
     possibly_living: bool = False
     living_reason: str = ""
 
@@ -142,6 +194,7 @@ class Family:
     wives: list[str] = field(default_factory=list)
     children: list[str] = field(default_factory=list)
     events: list[Event] = field(default_factory=list)
+    ordinances: list[Ordinance] = field(default_factory=list)
 
     @property
     def partners(self) -> list[str]:
@@ -266,6 +319,25 @@ class Tree:
             family_id=family_id,
         )
 
+    def _ordinance(self, n: Node, labels: dict[str, tuple[str, str]], family_id: str | None = None) -> Ordinance:
+        date_node = n.first("DATE")
+        phrase = date_node.text("PHRASE") if date_node else None
+        stat = n.first("STAT")
+        famc = n.first("FAMC")
+        key, label = labels[n.tag]
+        return Ordinance(
+            tag=n.tag, key=key, label=label,
+            date=parse_date(date_node.value if date_node else None, phrase),
+            temple_code=n.text("TEMP"),
+            place=n.text("PLAC"),
+            status=stat.value if stat is not None and stat.value else None,
+            status_date=stat.text("DATE") if stat is not None else None,
+            family_id=family_id,
+            parent_family_id=famc.pointer if famc is not None and famc.pointer != "@VOID@" else None,
+            notes=self._notes(n),
+            sources=self._sources(n),
+        )
+
     def _person(self, r: Node) -> Person:
         p = Person(id=r.xref or "")
         for c in r.children:
@@ -279,6 +351,10 @@ class Tree:
                 p.fams.append(c.pointer)
             elif c.tag in INDI_EVENT_TAGS:
                 p.events.append(self._event(c, INDI_EVENT_TAGS))
+            elif c.tag in ORDINANCE_TAGS:
+                p.ordinances.append(self._ordinance(c, ORDINANCE_TAGS))
+            elif c.tag == "_FSFTID" and c.value and p.familysearch_id is None:
+                p.familysearch_id = c.value.strip()
         p.notes = self._notes(r)
         p.sources = self._sources(r)
         return p
@@ -295,6 +371,8 @@ class Tree:
                 f.children.append(ptr)
             elif c.tag in FAM_EVENT_TAGS:
                 f.events.append(self._event(c, FAM_EVENT_TAGS, family_id=f.id))
+            elif c.tag in FAM_ORDINANCE_TAGS:
+                f.ordinances.append(self._ordinance(c, FAM_ORDINANCE_TAGS, family_id=f.id))
         return f
 
     def _check_links(self) -> None:
@@ -362,6 +440,9 @@ class Tree:
           * any of their own dated events (birth, christening, marriage, ...)
           * the birth/christening of one of their children
           * a parent's death (mother: same year; father: year + 1)
+          * a dated temple ordinance for them or their couple (nobody receives
+            one before birth, so the date is an upper bound on birth). No
+            ordinance is ever taken as evidence of death.
         Approximate dates are widened by APPROX_MARGIN_YEARS for safety.
         """
         cutoff = self.config.current_year - self.config.living_years
@@ -378,9 +459,13 @@ class Tree:
 
             for e in p.events:
                 add(e.date)
+            for o in p.ordinances:
+                add(o.date)
             for f in self.families_as_partner(p.id):
                 for e in f.events:
                     add(e.date)
+                for o in f.ordinances:
+                    add(o.date)
             for cid, _ in self.children_of(p.id):
                 for e in self.persons[cid].events_of(*BIRTH_LIKE):
                     add(e.date)
