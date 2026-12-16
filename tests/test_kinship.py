@@ -177,3 +177,19 @@ def test_no_home_falls_back_to_all():
 def test_unknown_home_warned():
     s = make_service(SAMPLES["5.5.1"], home_person="@I999@")
     assert "not in the file" in s.find_person("brennan")["home_person_warning"]
+
+
+def test_deep_pedigree_reaches_40_generations(tmp_path):
+    # A single line 30 generations deep: every ancestor must be reachable.
+    lines = ["0 HEAD", "1 GEDC", "2 VERS 7.0"]
+    for i in range(31):
+        lines += [f"0 @I{i}@ INDI", f"1 NAME P{i} /Line/", "1 SEX M", "1 DEAT", f"2 DATE {1900 - 30 * i}"]
+    for i in range(30):
+        lines += [f"0 @F{i}@ FAM", f"1 HUSB @I{i+1}@", f"1 CHIL @I{i}@"]
+    lines.append("0 TRLR")
+    p = tmp_path / "deep.ged"
+    p.write_text("\n".join(lines) + "\n")
+    s = make_service(p, home_person="@I0@")
+    assert s.get_ancestors(generations=40)["generations_found"] == 30
+    assert s.ancestor_origins()["ancestors_found"] == 30
+    assert s.ref("@I26@")["relationship"] == "24th great-grandfather"

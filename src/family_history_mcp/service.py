@@ -13,7 +13,7 @@ from .loader import load_gedcom
 from .quality import birth_date, death_date, duplicate_name_groups, person_issues
 from .tree import SENSITIVE_TAGS, Event, Person, Tree, normalize_text
 
-MAX_GENERATIONS = 25
+MAX_GENERATIONS = 40
 DEFAULT_LIST_LIMIT = 500
 LIVING_LABEL = "Living person (details hidden)"
 PRIVACY_NOTE = (

@@ -88,7 +88,7 @@ def build_server(config: Config | None = None, config_path: str | None = None,
     @tool
     def get_ancestors(
         person_id: OptionalPerson = None,
-        generations: Annotated[int, Field(description="How many generations up (1 = parents).", ge=1, le=25)] = 4,
+        generations: Annotated[int, Field(description="How many generations up (1 = parents).", ge=1, le=40)] = 4,
         limit: Annotated[int, Field(description="Maximum people listed.", ge=1, le=5000)] = 500,
     ) -> dict[str, Any]:
         """Ancestors grouped by generation, with relationship labels."""
@@ -97,7 +97,7 @@ def build_server(config: Config | None = None, config_path: str | None = None,
     @tool
     def get_descendants(
         person_id: OptionalPerson = None,
-        generations: Annotated[int, Field(description="How many generations down (1 = children).", ge=1, le=25)] = 4,
+        generations: Annotated[int, Field(description="How many generations down (1 = children).", ge=1, le=40)] = 4,
         limit: Annotated[int, Field(description="Maximum people listed.", ge=1, le=5000)] = 500,
     ) -> dict[str, Any]:
         """Descendants grouped by generation."""
@@ -125,7 +125,7 @@ def build_server(config: Config | None = None, config_path: str | None = None,
     @tool
     def migration_timeline(
         person_id: OptionalPerson = None,
-        generations: Annotated[int, Field(description="Ancestor generations to include (0 = only this person).", ge=0, le=25)] = 3,
+        generations: Annotated[int, Field(description="Ancestor generations to include (0 = only this person).", ge=0, le=40)] = 3,
         limit: Annotated[int, Field(description="Maximum entries per list.", ge=1, le=5000)] = 500,
     ) -> dict[str, Any]:
         """Chronological places for a person and their ancestors, with moves and birthplace changes between generations."""
@@ -134,7 +134,7 @@ def build_server(config: Config | None = None, config_path: str | None = None,
     @tool
     def ancestor_origins(
         person_id: OptionalPerson = None,
-        generations: Annotated[int | None, Field(description="Generations to include. Omit for all.", ge=1, le=25)] = None,
+        generations: Annotated[int | None, Field(description="Generations to include. Omit for all.", ge=1, le=40)] = None,
         limit: Annotated[int, Field(description="Maximum map points.", ge=1, le=5000)] = 500,
     ) -> dict[str, Any]:
         """Where direct ancestors were born: counts by country and region per generation, plus map points from coordinates stored in the file."""
