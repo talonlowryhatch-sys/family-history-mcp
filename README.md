@@ -94,6 +94,15 @@ What the server does as a result:
 - **GEDCOM 7:** parsed with `gedcom7`, and its validator's findings appear in the quality report. If `gedcom7` rejects a file as non-compliant, the server falls back to its own lenient parser and says so in `parser_warnings`, instead of failing.
 - **GEDCOM 5.x:** a small built-in line parser that keeps raw text and joins `CONC`/`CONT`. Dates are parsed by the server's own code for both versions, so they behave the same way.
 
+## Quick start (double-click)
+
+1. Install Python 3.11 or newer from python.org if you do not have it. On Windows, tick "Add python.exe to PATH".
+2. Get this folder onto your computer (GitHub Desktop: File, Clone repository).
+3. Double-click **Install-Mac.command** (Mac) or **Install-Windows.bat** (Windows). It installs everything into a `.venv` folder here, asks for your `.ged` file (you can drag it into the window) and your person id, checks that the file loads, and writes `~/.config/family-history-mcp/config.toml`.
+4. Double-click **Start-Mac.command** or **Start-Windows.bat** whenever you want the app. Your browser opens on it; close the window to stop it.
+
+Tested in the build container (Linux): the Mac installer and start script, run end to end on a fresh copy. The Windows `.bat` files have not been run on Windows yet. On a Mac, if you see "cannot be opened because it is from an unidentified developer", right-click the file and choose Open.
+
 ## Setup
 
 Requires Python 3.11 or newer.
