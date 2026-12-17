@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family History</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#/">Family History</a>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#/" data-tab="home">Home</a>
+    <a href="#/tree" data-tab="tree">Tree</a>
+    <a href="#/map" data-tab="map">Map</a>
+    <a href="#/temple" data-tab="temple">Temple</a>
+    <a href="#/quality" data-tab="quality">Data quality</a>
+  </nav>
+  <form class="search" id="search-form" role="search">
+    <input id="search-input" type="search" placeholder="Search by name" aria-label="Search by name" autocomplete="off">
+  </form>
+  <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch light or dark theme">Theme</button>
+</header>
+<main id="view" tabindex="-1"></main>
+<div id="tooltip" class="tooltip" role="status" hidden></div>
+<footer class="foot">Everything here is read from your GEDCOM file on this computer. Nothing is sent anywhere. People who may be living are hidden.</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

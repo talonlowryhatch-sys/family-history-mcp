@@ -20,6 +20,7 @@ dev = ["pytest>=8"]
 
 [project.scripts]
 family-history-mcp = "family_history_mcp.server:main"
+family-history-app = "family_history_mcp.web.app:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/family_history_mcp"]

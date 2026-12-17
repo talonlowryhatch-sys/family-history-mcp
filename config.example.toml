@@ -24,3 +24,16 @@ max_lifespan = 120     # flag ages at death above this
 min_parent_age = 12    # flag parents younger than this at a child's birth
 max_mother_age = 55
 max_father_age = 90
+
+[map]
+# Used only by the web app's map. A place is put on the map by the last part of
+# its text (the country as written). Names that are not current country names
+# (historical states, abbreviations) are listed as "not on the map" until you
+# say where they belong here. Nothing is guessed for you. The right-hand side
+# must be a country name as the map knows it, e.g. "England", "Germany",
+# "United States of America". Examples (uncomment the ones you agree with):
+[map.aliases]
+# "Eng." = "England"
+# "UK" = "United Kingdom"
+# "Prussia" = "Germany"
+# "British Colonial America" = "United States of America"

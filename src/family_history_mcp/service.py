@@ -557,6 +557,73 @@ class FamilyHistory:
             **self._meta(),
         }
 
+    def birthplace_rows(self, root: str, generations: int | None) -> tuple[list[tuple], dict[str, int]]:
+        """(person id, generation, event, place parts, year) for each visible direct ancestor with a birthplace.
+
+        Uses the birth place, or the christening/baptism place when no birth place is recorded.
+        """
+        t = self.tree
+        rows: list[tuple] = []
+        counts = {"hidden": 0, "no_place": 0, "used_christening": 0}
+        for pid, g in self._ancestor_list(root, generations):
+            if g < 1:
+                continue
+            p = t.persons.get(pid)
+            if p is None or p.possibly_living:
+                counts["hidden"] += 1
+                continue
+            ev = next((e for e in p.events_of("BIRT") if e.place), None)
+            if ev is None:
+                ev = next((e for e in p.events_of("CHR", "BAPM") if e.place), None)
+                if ev is not None:
+                    counts["used_christening"] += 1
+            parts = [x.strip() for x in (ev.place or "").split(",") if x.strip()] if ev else []
+            if not parts:
+                counts["no_place"] += 1
+                continue
+            lo, hi = ev.date.year_bounds(widen_approx=False)
+            rows.append((pid, g, ev, parts, lo if lo is not None else hi))
+        return rows, counts
+
+    def pedigree(self, person_id: str | None = None, generations: int = 5) -> dict[str, Any]:
+        """Ancestors numbered by position (Ahnentafel): 1 = the person, 2n = father of n, 2n+1 = mother of n."""
+        root = self._root(person_id)
+        generations = max(1, min(int(generations), 9))
+        k = self.tree.kinship
+        nodes: dict[int, dict[str, Any]] = {}
+        seen: dict[str, int] = {}
+        frontier = [(1, root)]
+        for _ in range(generations + 1):
+            nxt = []
+            for num, pid in frontier:
+                d = self.ref(pid)
+                d["position"] = num
+                if pid in seen:
+                    d["repeat_of"] = seen[pid]
+                else:
+                    seen[pid] = num
+                nodes[num] = d
+                if "repeat_of" in d:
+                    continue  # pedigree collapse: the line above is already drawn once
+                father = mother = None
+                for par, role, pedi in self._parent_links(pid):
+                    if pedi and pedi.lower() not in ("birth",):
+                        continue
+                    if role == "father" and father is None:
+                        father = par
+                    elif role == "mother" and mother is None:
+                        mother = par
+                if father:
+                    nxt.append((2 * num, father))
+                if mother:
+                    nxt.append((2 * num + 1, mother))
+            frontier = nxt
+        nodes = {n: d for n, d in nodes.items() if n < 2 ** (generations + 1)}
+        return {"root": root, "generations": generations, "nodes": nodes,
+                "note": "Only birth (or unspecified) parent links are drawn. A person reached through more than "
+                        "one line appears each time, with repeat_of pointing to the first position; their own "
+                        "ancestors are drawn only once.", **self._meta()}
+
     def ancestor_origins(self, person_id: str | None = None, generations: int | None = None,
                          limit: int = DEFAULT_LIST_LIMIT) -> dict[str, Any]:
         """Where direct ancestors were born, grouped by country and region, plus map points."""
@@ -568,8 +635,6 @@ class FamilyHistory:
         regions: dict[str, dict[str, Any]] = {}
         by_gen: dict[int, dict[str, int]] = {}
         points, no_coords = [], {}
-        hidden = no_place = 0
-        used_christening = 0
 
         def bump(table: dict, key_text: str, g: int, year: int | None) -> None:
             key = normalize_text(key_text)
@@ -582,25 +647,9 @@ class FamilyHistory:
                 lo, hi = row["years"]
                 row["years"] = [year if lo is None else min(lo, year), year if hi is None else max(hi, year)]
 
-        for pid, g in ancestors:
-            p = t.persons.get(pid)
-            if p is None or p.possibly_living:
-                hidden += 1
-                continue
-            ev = next((e for e in p.events_of("BIRT") if e.place), None)
-            if ev is None:
-                ev = next((e for e in p.events_of("CHR", "BAPM") if e.place), None)
-                if ev is not None:
-                    used_christening += 1
-            if ev is None:
-                no_place += 1
-                continue
-            parts = [x.strip() for x in (ev.place or "").split(",") if x.strip()]
-            if not parts:
-                no_place += 1
-                continue
-            lo, hi = ev.date.year_bounds(widen_approx=False)
-            year = lo if lo is not None else hi
+        rows, counts = self.birthplace_rows(root, generations)
+        hidden, no_place, used_christening = counts["hidden"], counts["no_place"], counts["used_christening"]
+        for pid, g, ev, parts, year in rows:
             bump(countries, parts[-1], g, year)
             bump(regions, ", ".join(parts[-2:]), g, year)
             by_gen.setdefault(g, {})

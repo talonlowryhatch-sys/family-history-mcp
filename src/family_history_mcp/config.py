@@ -15,7 +15,7 @@ from __future__ import annotations
 import datetime as _dt
 import os
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_CONFIG_PATH = Path("~/.config/family-history-mcp/config.toml").expanduser()
@@ -38,6 +38,7 @@ class Config:
     max_results: int = 200
     home_person: str | None = None  # e.g. "@I1@": the person the tree centers on
     default_scope: str = "direct"   # direct | blood | all
+    map_aliases: dict[str, str] = field(default_factory=dict)  # place text -> map name (web app)
 
     @property
     def current_year(self) -> int:
@@ -89,6 +90,7 @@ def load_config(config_path: str | None = None, gedcom_override: str | None = No
         max_father_age=int(quality.get("max_father_age", 90)),
         home_person=normalize_id(home_override or os.environ.get("FAMILY_HISTORY_HOME") or tree.get("home_person")),
         default_scope=tree.get("default_scope", "direct"),
+        map_aliases={str(k): str(v) for k, v in data.get("map", {}).get("aliases", {}).items()},
     )
     if cfg.default_scope not in SCOPES:
         raise ConfigError(f"tree.default_scope must be one of {', '.join(SCOPES)}")

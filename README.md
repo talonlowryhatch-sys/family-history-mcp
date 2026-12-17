@@ -179,6 +179,41 @@ claude mcp add --scope user --transport stdio family-history -- /ABSOLUTE/PATH/f
 
 If the server is configured but the GEDCOM path is wrong, the tools still load and each call returns a clear "Configuration problem" or "GEDCOM file not found" message.
 
+## Web app (local)
+
+A browser app built on the same code, for the things that are easier to see than to ask about. It runs only on your computer and uses the same config file as the MCP server.
+
+```bash
+.venv/bin/family-history-app
+```
+
+It loads the file (about 30 to 40 seconds for a 160,000-person file), then opens `http://127.0.0.1:8765/`. Options: `--config`, `--gedcom`, `--home`, `--port`, `--no-browser`. Stop it with Ctrl+C.
+
+| Page | What it shows |
+|---|---|
+| Home | Counts, who in your direct line was born, married or died on today's date (step through days), where your ancestors were born, how many ordinances are recorded |
+| Tree | A fan chart of 3 to 7 generations, father's line in blue and mother's in orange. Click anyone to center the tree on them. The panel shows their events, parents, spouses, children, temple ordinances, data checks and a link to their FamilySearch record |
+| Map | Where direct ancestors were born, as bubbles per country (and per US state), with a generation range filter, a table view, and the people behind each bubble |
+| Temple | Ordinances recorded vs. not recorded, the temples used most, and lists of people who have, or have no record of, an ordinance |
+| Data quality | The quality report as tiles and tables |
+
+**How the map works without sending your data anywhere.** The world outline is bundled (Natural Earth 110m, public domain). Each birthplace is placed by the last part of its text, matched against the country names Natural Earth lists in English and about 25 other languages ("Deutschland" finds Germany), and US state names. A bubble sits at a fixed point inside the country or state, not at the town.
+
+- Nothing is guessed. Abbreviations ("Eng.") and historical names ("Prussia", "Holy Roman Empire", "British Colonial America") are listed under **Not on the map** with their counts. If you want them drawn, say where they go in the config:
+
+  ```toml
+  [map.aliases]
+  "Eng." = "England"
+  "Prussia" = "Germany"
+  ```
+
+  Which modern country a historical place belongs to is your call, so the app never decides it for you.
+- A name that is both a country and a US state ("Georgia") is left unmatched unless you add an alias.
+- "United Kingdom" is drawn as its own bubble inside England, separate from England, Scotland and Wales, because the file says "United Kingdom" and nothing more.
+- Rebuild the map data with `python scripts/build_world.py <folder with the Natural Earth files>`.
+
+**Security.** The app only listens on 127.0.0.1 and refuses requests addressed to any other host name, so another device or a web page using a different address cannot read it. It does not send anything to the internet. The only outside link is "FamilySearch" on a person, which opens their record in your browser when you click it.
+
 ## Example questions
 
 - "Find Michael Brennan born in the 1840s and show his parents."
@@ -201,7 +236,7 @@ If the server is configured but the GEDCOM path is wrong, the tools still load a
 .venv/bin/pytest
 ```
 
-`tests/data/` holds the same small **fictional** family written in GEDCOM 5.5.1 and in GEDCOM 7. Every tool test runs on both files and must give identical answers. The fixtures include possibly-living people, a `DEAT Y` with no date, an undated ancestor whose age is proved by his child, a Julian date, a nonstandard date, conflicting birth dates, a parent aged 9, a child born after the mother's death, duplicate names, a dangling link, temple ordinances (including an unknown temple code and ordinances of a living person), a FamilySearch ID, `CONC`, `@@` escapes, `SNOTE`, `PHRASE` and `@VOID@`. Further tests cover ANSEL, BOM, missing `CHAR`, non-compliant GEDCOM 7 fallback, and an end-to-end run through the MCP protocol.
+`tests/data/` holds the same small **fictional** family written in GEDCOM 5.5.1 and in GEDCOM 7. Every tool test runs on both files and must give identical answers. The fixtures include possibly-living people, a `DEAT Y` with no date, an undated ancestor whose age is proved by his child, a Julian date, a nonstandard date, conflicting birth dates, a parent aged 9, a child born after the mother's death, duplicate names, a dangling link, temple ordinances (including an unknown temple code and ordinances of a living person), a FamilySearch ID, `CONC`, `@@` escapes, `SNOTE`, `PHRASE` and `@VOID@`. Web tests cover every API route, the host check, privacy in the pedigree, and place matching (including that nothing is guessed). Further tests cover ANSEL, BOM, missing `CHAR`, non-compliant GEDCOM 7 fallback, and an end-to-end run through the MCP protocol.
 
 Rough performance in the build container (synthetic data; your hardware and data will differ):
 - 50,000 people, 7 MB: first load 2.5 s (5.5.1) or 5.0 s (7.0, which includes spec validation), name search about 0.15 s.
